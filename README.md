@@ -109,6 +109,7 @@ Migrations run automatically on every deploy through the pre-deploy command `npm
 5. In the service **Settings > Deploy**, check the **Pre-deploy Command**. Railway may not pick it up from `railway.json`; if the field is empty, set it to `npm run migrate`. Without it the database has no tables and `/api/items` returns 500 (`relation "items" does not exist`). The start command should be `npm start`.
 6. In the service **Settings**, enable **Wait for CI**, so that deploys from `main` only start after the GitHub Actions checks pass. The toggle only appears once you have accepted Railway's updated GitHub permissions (Railway shows a banner for this). It also requires the workflow to have a `push` trigger on `main`, which `ci.yml` already has.
 7. In **Settings > Networking**, click **Generate Domain**, then put the URL at the top of this README.
+8. Check the deploy: `GET <url>/api/items` must return 200. A 500 with `relation "items" does not exist` means the migrations did not run (see step 5).
 
 ## Author
 
