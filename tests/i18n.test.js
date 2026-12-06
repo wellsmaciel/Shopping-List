@@ -35,8 +35,8 @@ function usedKeys() {
 describe('Interface Language files', () => {
   const en = dictionaries.en;
 
-  it('include English and Irish', () => {
-    expect(languages).toEqual(expect.arrayContaining(['en', 'ga']));
+  it('include English, Irish, Brazilian Portuguese and Spanish', () => {
+    expect(languages).toEqual(expect.arrayContaining(['en', 'ga', 'pt-BR', 'es']));
   });
 
   it.each(languages)('%s has the same key set as English', (language) => {
