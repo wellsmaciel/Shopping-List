@@ -7,8 +7,7 @@ async function addItem(page, { name, quantity, unit }) {
   await page.getByRole('button', { name: 'Add to My List' }).click();
 }
 
-// Re-enable when the page can open a Shopping List by its link.
-test.fixme('adds an Item: it is listed, shown with its Unit label, and the form clears', async ({ page, shoppingList }) => {
+test('adds an Item: it is listed, shown with its Unit label, and the form clears', async ({ page, shoppingList }) => {
   await page.goto(shoppingList.url);
   await addItem(page, { name: 'Rice', quantity: 2, unit: 'kg' });
 
@@ -26,7 +25,7 @@ test('offers every Unit from the server in the select', async ({ page, request }
   await expect(page.getByLabel('Unit:').locator('option')).toHaveCount(units.length);
 });
 
-test.fixme('an invalid add shows an in-page error and lists nothing', async ({ page, shoppingList }) => {
+test('an invalid add shows an in-page error and lists nothing', async ({ page, shoppingList }) => {
   page.on('dialog', (dialog) => {
     throw new Error(`Unexpected dialog: ${dialog.message()}`);
   });
@@ -37,15 +36,16 @@ test.fixme('an invalid add shows an in-page error and lists nothing', async ({ p
   await expect(page.getByRole('listitem')).toHaveCount(0);
 });
 
-test.fixme('shows a network error message when the server cannot be reached', async ({ page, shoppingList }) => {
+test('shows a network error message when the server cannot be reached', async ({ page, shoppingList }) => {
   await page.goto(shoppingList.url);
+  await expect(page.getByRole('button', { name: 'Add to My List' })).toBeVisible();
   await page.route(`**${shoppingList.itemsUrl}`, (route) => route.abort());
   await addItem(page, { name: 'Milk', quantity: 1, unit: 'liters' });
 
   await expect(page.getByTestId('message')).toHaveText('Could not reach the server. Please check your connection.');
 });
 
-test.fixme('deletes a single Item immediately', async ({ page, request, shoppingList }) => {
+test('deletes a single Item immediately', async ({ page, request, shoppingList }) => {
   await request.post(shoppingList.itemsUrl, { data: { name: 'Milk', unit: 'liters', quantity: 2 } });
   await request.post(shoppingList.itemsUrl, { data: { name: 'Bread', unit: 'pack', quantity: 1 } });
   await page.goto(shoppingList.url);
@@ -60,7 +60,7 @@ test.fixme('deletes a single Item immediately', async ({ page, request, shopping
   await expect(page.getByRole('listitem').filter({ hasText: 'Bread' })).toBeVisible();
 });
 
-test.fixme('edits an Item inline and saves it', async ({ page, request, shoppingList }) => {
+test('edits an Item inline and saves it', async ({ page, request, shoppingList }) => {
   await request.post(shoppingList.itemsUrl, { data: { name: 'Milk', unit: 'liters', quantity: 2 } });
   await page.goto(shoppingList.url);
 
@@ -88,7 +88,7 @@ test.fixme('edits an Item inline and saves it', async ({ page, request, shopping
   await expect(page.getByRole('listitem').filter({ hasText: /^Milk/ })).toHaveCount(0);
 });
 
-test.fixme('cancelling an edit restores the row unchanged', async ({ page, request, shoppingList }) => {
+test('cancelling an edit restores the row unchanged', async ({ page, request, shoppingList }) => {
   await request.post(shoppingList.itemsUrl, { data: { name: 'Milk', unit: 'liters', quantity: 2 } });
   await page.goto(shoppingList.url);
 
@@ -103,7 +103,7 @@ test.fixme('cancelling an edit restores the row unchanged', async ({ page, reque
   await expect(row).not.toContainText('Changed');
 });
 
-test.fixme('Clear List: cancelling keeps the Items, confirming empties the list', async ({ page, request, shoppingList }) => {
+test('Clear List: cancelling keeps the Items, confirming empties the list', async ({ page, request, shoppingList }) => {
   await request.post(shoppingList.itemsUrl, { data: { name: 'Milk', unit: 'liters', quantity: 2 } });
   await request.post(shoppingList.itemsUrl, { data: { name: 'Bread', unit: 'pack', quantity: 1 } });
   await page.goto(shoppingList.url);
@@ -119,7 +119,7 @@ test.fixme('Clear List: cancelling keeps the Items, confirming empties the list'
   await expect(page.getByTestId('message')).toHaveText('List cleared.');
 });
 
-test.fixme('messages and Unit labels follow the Interface Language', async ({ page, request, shoppingList }) => {
+test('messages and Unit labels follow the Interface Language', async ({ page, request, shoppingList }) => {
   await request.post(shoppingList.itemsUrl, { data: { name: 'Rice', unit: 'kg', quantity: 2 } });
   await page.goto(shoppingList.url);
   await addItem(page, { name: '   ', quantity: 1, unit: 'box' });
@@ -130,7 +130,7 @@ test.fixme('messages and Unit labels follow the Interface Language', async ({ pa
   await expect(page.getByRole('listitem').filter({ hasText: 'Rice' })).toContainText('2 - Cileagram');
 });
 
-test.fixme('ticking an Item moves it to the bottom, survives a reload, and unticking restores it', async ({ page, request, shoppingList }) => {
+test('ticking an Item moves it to the bottom, survives a reload, and unticking restores it', async ({ page, request, shoppingList }) => {
   for (const name of ['Milk', 'Bread', 'Eggs']) {
     await request.post(shoppingList.itemsUrl, { data: { name, unit: 'box', quantity: 1 } });
   }

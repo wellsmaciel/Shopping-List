@@ -24,11 +24,14 @@
   "button.delete": "Delete",
   "button.update": "Update",
   "button.save": "Save",
+  "button.createList": "Create new list",
+  "button.retryList": "Try again",
   "edit.name": "Item name",
   "edit.quantity": "Quantity",
   "edit.unit": "Unit",
   "item.inCart": "In cart:",
   "list.heading": "My List",
+  "list.opening": "Opening Shopping List…",
   "clear.confirmPrompt": "Remove every item from your list?",
   "success.added": "Item added.",
   "success.updated": "Item updated.",
@@ -41,6 +44,7 @@
   "error.invalid_in_cart": "Could not update the cart state. Please try again.",
   "error.invalid_json": "The request could not be read. Please try again.",
   "error.not_found": "That item no longer exists.",
+  "error.list_not_found": "List not found",
   "error.server_error": "Something went wrong on the server. Please try again.",
   "error.network": "Could not reach the server. Please check your connection."
 }

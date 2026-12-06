@@ -8,8 +8,8 @@ const en = load('en');
 const ga = load('ga');
 
 test.describe('theme', () => {
-  test('toggling the theme survives a reload', async ({ page }) => {
-    await page.goto('/');
+  test('toggling the theme survives a reload', async ({ page, shoppingList }) => {
+    await page.goto(shoppingList.url);
     const html = page.locator('html');
     const toggle = page.getByRole('button', { name: en['theme.label'] });
     await expect(html).toHaveAttribute('color-mode', 'light');
@@ -31,13 +31,13 @@ test.describe('theme', () => {
   test.describe('with an operating system preference for dark', () => {
     test.use({ colorScheme: 'dark' });
 
-    test('starts dark when no choice is saved', async ({ page }) => {
-      await page.goto('/');
+    test('starts dark when no choice is saved', async ({ page, shoppingList }) => {
+      await page.goto(shoppingList.url);
       await expect(page.locator('html')).toHaveAttribute('color-mode', 'dark');
     });
 
-    test('a saved choice wins over the operating system preference', async ({ page }) => {
-      await page.goto('/');
+    test('a saved choice wins over the operating system preference', async ({ page, shoppingList }) => {
+      await page.goto(shoppingList.url);
       await page.getByRole('button', { name: en['theme.label'] }).click();
       await page.reload();
       await expect(page.locator('html')).toHaveAttribute('color-mode', 'light');
@@ -46,8 +46,8 @@ test.describe('theme', () => {
 });
 
 test.describe('footer', () => {
-  test('shows the version and the link targets', async ({ page }) => {
-    await page.goto('/');
+  test('shows the version and the link targets', async ({ page, shoppingList }) => {
+    await page.goto(shoppingList.url);
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('Wells Maciel');
     await expect(footer).toContainText('v0.5');
@@ -63,8 +63,8 @@ test.describe('footer', () => {
     await expect(github).toHaveAttribute('rel', /noopener/);
   });
 
-  test('switches its text with the Interface Language', async ({ page }) => {
-    await page.goto('/');
+  test('switches its text with the Interface Language', async ({ page, shoppingList }) => {
+    await page.goto(shoppingList.url);
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText(en['footer.appName']);
     await expect(footer).toContainText(en['footer.createdBy']);

@@ -37,4 +37,11 @@ describe('static frontend', () => {
     expect(res.status).toBe(200);
     expect(res.type).toBe('text/html');
   });
+
+  it.each(['/l/AAAAAAAAAAAAAAAAAAAAAA', '/l/%E0%A4%A'])('serves the List page privately at %s', async (url) => {
+    const res = await request(app).get(url).expect(200);
+    expect(res.type).toBe('text/html');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+  });
 });

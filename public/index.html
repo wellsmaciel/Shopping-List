@@ -13,7 +13,7 @@
         } catch (error) {}
       })();
     </script>
-    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="/style.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Alata:wght@400;500;600;700&display=swap" rel="stylesheet" />
@@ -39,7 +39,7 @@
           </div>
         </div>
       </div>
-      <form id="list-form">
+      <form id="list-form" hidden>
         <div class="form-item-name">
           <label for="item" data-i18n="form.item">Item:</label>
           <input type="text" id="item" name="item" required />
@@ -54,8 +54,8 @@
         </div>
         <button id="submit-btn" class="submit" data-i18n="button.add">Add to My List</button>
       </form>
-      <p id="message" data-testid="message" aria-live="polite"></p>
-      <section>
+      <p id="message" data-testid="message" aria-live="polite" data-i18n="list.opening">Opening Shopping List…</p>
+      <section id="list-items" hidden>
         <h2 data-i18n="list.heading">My List</h2>
         <div id="addedItems">
           <ul id="result"></ul>
@@ -73,6 +73,11 @@
           </div>
         </div>
       </section>
+      <section id="list-not-found" aria-labelledby="list-not-found-heading" hidden>
+        <h2 id="list-not-found-heading" tabindex="-1" data-i18n="error.list_not_found">List not found</h2>
+        <button type="button" class="submit" id="create-list" data-i18n="button.createList">Create new list</button>
+      </section>
+      <button type="button" class="submit" id="retry-list" data-i18n="button.retryList" hidden>Try again</button>
     </main>
     <footer>
       <span data-i18n="footer.appName">Shopping List</span> &mdash;
@@ -81,7 +86,7 @@
       <a href="https://www.linkedin.com/in/wells-velasquez-maciel/" target="_blank" rel="noopener">LinkedIn</a> &middot;
       <a href="https://github.com/wellsmaciel/Shopping-List" target="_blank" rel="noopener">GitHub</a>
     </footer>
-    <script src="i18n.js"></script>
-    <script src="main.js"></script>
+    <script src="/i18n.js"></script>
+    <script src="/main.js"></script>
   </body>
 </html>

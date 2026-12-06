@@ -21,8 +21,7 @@ async function expectIrish(page) {
   await expect(page).toHaveTitle(ga['page.title']);
 }
 
-// Re-enable when the page can open a Shopping List by its link.
-test.fixme('switches the interface to Irish, keeps Item names, survives reload, and switches back', async ({
+test('switches the interface to Irish, keeps Item names, survives reload, and switches back', async ({
   page,
   request,
   shoppingList,

@@ -24,11 +24,14 @@
   "button.delete": "Scrios",
   "button.update": "Nuashonraigh",
   "button.save": "Sábháil",
+  "button.createList": "Cruthaigh liosta nua",
+  "button.retryList": "Bain triail eile as",
   "edit.name": "Ainm an earra",
   "edit.quantity": "Méid",
   "edit.unit": "Aonad",
   "item.inCart": "Sa trucail:",
   "list.heading": "Mo Liosta",
+  "list.opening": "Ag oscailt an liosta siopadóireachta…",
   "clear.confirmPrompt": "An bhfuil tú cinnte gur mhaith leat gach earra a bhaint den liosta?",
   "success.added": "Cuireadh an t-earra leis.",
   "success.updated": "Nuashonraíodh an t-earra.",
@@ -41,6 +44,7 @@
   "error.invalid_in_cart": "Níorbh fhéidir staid na trucaile a nuashonrú. Bain triail eile as.",
   "error.invalid_json": "Níorbh fhéidir an iarratas a léamh. Bain triail eile as.",
   "error.not_found": "Níl an t-earra sin ann a thuilleadh.",
+  "error.list_not_found": "Níor aimsíodh an liosta",
   "error.server_error": "Tharla earráid ar an bhfreastalaí. Bain triail eile as.",
   "error.network": "Níorbh fhéidir teagmháil a dhéanamh leis an bhfreastalaí. Seiceáil do cheangal."
 }

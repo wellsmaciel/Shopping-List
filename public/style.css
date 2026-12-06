@@ -194,6 +194,9 @@ label {
   border-radius: var(--radius);
   background: var(--surface-color);
 }
+#list-form[hidden] {
+  display: none;
+}
 
 input[type='text'],
 input[type='number'],
@@ -272,6 +275,10 @@ select:focus-visible {
 }
 #message:empty {
   display: none;
+}
+
+#retry-list {
+  margin-top: 1rem;
 }
 
 /* List */

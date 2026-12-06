@@ -24,6 +24,13 @@ if (process.env.NODE_ENV !== 'test') {
 }
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
+
+// Let the page handle invalid List Keys, including paths Express cannot decode.
+app.get(/^\/l\/[^/]+\/?$/i, function (req, res) {
+  res.set({ 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
+  res.sendFile(path.join(__dirname, 'public', 'index.html'));
+});
+
 app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/api/version', function (req, res) {

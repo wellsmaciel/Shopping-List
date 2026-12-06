@@ -48,6 +48,11 @@ function showMessage(key) {
   messageRegion.textContent = i18n.t(key);
 }
 
+function clearMessage() {
+  delete messageRegion.dataset.i18n;
+  messageRegion.textContent = '';
+}
+
 // Calls the API. Resolves with the parsed JSON body (null for 204).
 // Rejects with an Error whose messageKey names the language-file entry to show.
 async function api(url, options) {
@@ -63,6 +68,7 @@ async function api(url, options) {
     const key = `error.${body.code}`;
     const known = body.code && i18n.t(key) !== key;
     throw Object.assign(new Error(`Request failed (${response.status})`), {
+      code: body.code,
       messageKey: known ? key : 'error.server_error',
     });
   }
@@ -71,9 +77,79 @@ async function api(url, options) {
 }
 
 function reportError(error) {
+  if (error.code === 'list_not_found') {
+    showListNotFound();
+    return;
+  }
   console.error('Error:', error);
   showMessage(error.messageKey || 'error.server_error');
 }
+
+// Open a Shopping List by its link or return to the last one used on this browser.
+const listRoute = /^\/l\/([^/]+)\/?$/i.exec(window.location.pathname);
+const listApiUrl = listRoute && `/api/lists/${listRoute[1]}`;
+const itemsApiUrl = listApiUrl && `${listApiUrl}/items`;
+const listForm = document.getElementById('list-form');
+const listSection = document.getElementById('list-items');
+const notFoundSection = document.getElementById('list-not-found');
+const createListButton = document.getElementById('create-list');
+const retryListButton = document.getElementById('retry-list');
+
+function showListNotFound() {
+  clearMessage();
+  listForm.hidden = true;
+  listSection.hidden = true;
+  retryListButton.hidden = true;
+  if (notFoundSection.hidden) {
+    notFoundSection.hidden = false;
+    document.getElementById('list-not-found-heading').focus();
+  }
+}
+
+function showListRetry() {
+  retryListButton.hidden = false;
+  retryListButton.focus();
+}
+
+function readLastListKey() {
+  try {
+    const key = localStorage.getItem('lastListKey');
+    return /^[A-Za-z0-9_-]{22}$/.test(key) ? key : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+function rememberListKey(key) {
+  try {
+    localStorage.setItem('lastListKey', key);
+  } catch (error) {
+    // The Shopping List can still be opened by its link.
+  }
+}
+
+function openListLink(key) {
+  window.location.replace(`/l/${encodeURIComponent(key)}`);
+}
+
+async function createListAndOpen() {
+  const { id } = await api('/api/lists', { method: 'POST' });
+  openListLink(id);
+}
+
+createListButton.addEventListener('click', async function () {
+  createListButton.disabled = true;
+  showMessage('list.opening');
+  try {
+    await createListAndOpen();
+  } catch (error) {
+    reportError(error);
+    createListButton.disabled = false;
+    createListButton.focus();
+  }
+});
+
+retryListButton.addEventListener('click', openList);
 
 // Unit select, built from the server's list of Unit codes
 const unitSelect = document.getElementById('itemType');
@@ -122,7 +198,7 @@ async function loadUnits() {
 // API interaction functions
 
 // Handle form submission to add new item
-document.getElementById('list-form').addEventListener('submit', function (event) {
+listForm.addEventListener('submit', function (event) {
   event.preventDefault();
   createItem({
     name: document.getElementById('item').value,
@@ -134,14 +210,14 @@ document.getElementById('list-form').addEventListener('submit', function (event)
 //Create new item
 async function createItem(itemData) {
   try {
-    await api('/api/items', {
+    await api(itemsApiUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(itemData),
     });
-    document.getElementById('list-form').reset();
+    listForm.reset();
     showMessage('success.added');
     await renderGroceryList();
   } catch (error) {
@@ -152,7 +228,7 @@ async function createItem(itemData) {
 // Update item. Resolves true on success; on failure shows the error and resolves false.
 async function updateItem(id, itemData) {
   try {
-    await api(`/api/items/${id}`, {
+    await api(`${itemsApiUrl}/${id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -172,7 +248,7 @@ async function updateItem(id, itemData) {
 // (and a failed change reverts the checkbox).
 async function setInCart(id, inCart) {
   try {
-    await api(`/api/items/${id}`, {
+    await api(`${itemsApiUrl}/${id}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -188,7 +264,7 @@ async function setInCart(id, inCart) {
 //Delete item
 async function deleteItem(id) {
   try {
-    await api(`/api/items/${id}`, { method: 'DELETE' });
+    await api(`${itemsApiUrl}/${id}`, { method: 'DELETE' });
     showMessage('success.deleted');
   } catch (error) {
     reportError(error);
@@ -199,7 +275,7 @@ async function deleteItem(id) {
 //Clear entire list
 async function clearList() {
   try {
-    await api('/api/items', { method: 'DELETE' });
+    await api(itemsApiUrl, { method: 'DELETE' });
     showMessage('success.cleared');
   } catch (error) {
     reportError(error);
@@ -278,10 +354,10 @@ async function startEdit(item) {
 async function renderGroceryList() {
   let data;
   try {
-    data = await api('/api/items');
+    data = await api(itemsApiUrl);
   } catch (error) {
     reportError(error);
-    return;
+    return false;
   }
 
   const list = document.getElementById('result'); // Clear existing list items
@@ -352,16 +428,40 @@ async function renderGroceryList() {
       deleteItem(item.id);
     });
   });
+  return true;
 }
 
-// Start: language first (so labels exist), then the Units, then the list
-(async function start() {
-  await i18n.init();
+async function openList() {
+  retryListButton.hidden = true;
+  showMessage('list.opening');
   try {
+    if (!listApiUrl) {
+      const lastListKey = readLastListKey();
+      if (lastListKey) openListLink(lastListKey);
+      else await createListAndOpen();
+      return;
+    }
+
+    const { id } = await api(listApiUrl);
+    rememberListKey(id);
     await loadUnits();
   } catch (error) {
     reportError(error);
+    if (notFoundSection.hidden) showListRetry();
+    return;
   }
-  await renderGroceryList();
+
+  if (await renderGroceryList()) {
+    clearMessage();
+    listForm.hidden = false;
+    listSection.hidden = false;
+  } else if (notFoundSection.hidden) {
+    showListRetry();
+  }
+}
+
+(async function start() {
+  await i18n.init();
   showVersion();
+  await openList();
 })();
