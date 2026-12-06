@@ -8,7 +8,7 @@ describe('GET /api/version', () => {
     const res = await request(app).get('/api/version');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ version: pkg.version });
-    expect(res.body.version).toBe('0.5.0');
+    expect(res.body.version).toBe('0.6.0');
   });
 });
 

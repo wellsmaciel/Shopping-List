@@ -50,7 +50,7 @@ test.describe('footer', () => {
     await page.goto(shoppingList.url);
     const footer = page.getByRole('contentinfo');
     await expect(footer).toContainText('Wells Maciel');
-    await expect(footer).toContainText('v0.5');
+    await expect(footer).toContainText('v0.6');
 
     const linkedin = footer.getByRole('link', { name: 'LinkedIn' });
     await expect(linkedin).toHaveAttribute('href', 'https://www.linkedin.com/in/wells-velasquez-maciel/');
@@ -73,7 +73,7 @@ test.describe('footer', () => {
     await expect(footer).toContainText(ga['footer.appName']);
     await expect(footer).toContainText(ga['footer.createdBy']);
     await expect(footer).toContainText('Wells Maciel');
-    await expect(footer).toContainText('v0.5');
+    await expect(footer).toContainText('v0.6');
     await expect(footer.getByRole('link', { name: 'LinkedIn' })).toBeVisible();
     await expect(footer.getByRole('link', { name: 'GitHub' })).toBeVisible();
   });

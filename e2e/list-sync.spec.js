@@ -99,6 +99,43 @@ test('stops polling when hidden and refreshes on return even while a write is pe
   await expect(page.getByTestId('message')).toHaveText('Enter an item name of 1 to 100 characters.');
 });
 
+test('aborts a stalled poll so the next refresh can show shared Items', async ({ page, request, shoppingList }) => {
+  await freezeTime(page);
+  await page.goto(shoppingList.url);
+  await expect(page.getByRole('heading', { name: 'My List' })).toBeVisible();
+
+  const firstRead = Promise.withResolvers();
+  const releaseRead = Promise.withResolvers();
+  let stall = true;
+  await page.route(`**${shoppingList.itemsUrl}`, async (route) => {
+    if (stall) {
+      stall = false;
+      firstRead.resolve(route.request());
+      await releaseRead.promise;
+      return;
+    }
+    await route.continue();
+  });
+
+  try {
+    await page.clock.runFor(5000);
+    const stalledRead = await firstRead.promise;
+    await request.post(shoppingList.itemsUrl, { data: { name: 'Bread', quantity: 1, unit: 'pack' } });
+
+    const aborted = page.waitForEvent('requestfailed', {
+      predicate: (failed) => failed === stalledRead,
+      timeout: 3000,
+    });
+    await page.clock.runFor(10_000);
+    expect((await aborted).failure()?.errorText).toBe('net::ERR_ABORTED');
+
+    await page.clock.runFor(5000);
+    await expect(page.getByRole('checkbox', { name: 'In cart: Bread' })).toBeVisible();
+  } finally {
+    releaseRead.resolve();
+  }
+});
+
 test('shows List not found when a previously open Shopping List disappears', async ({ page, shoppingList }) => {
   await freezeTime(page);
   await page.goto(shoppingList.url);

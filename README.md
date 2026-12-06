@@ -1,6 +1,8 @@
 # Shopping List
 
-A single shared list of things to buy at the supermarket. Add **Items** (a name, a **Quantity** and a **Unit**), tick them **In Cart** while you shop (In Cart Items sink to the bottom and the state is saved), edit or delete them, or use **Clear List** to remove everything after a confirmation. The **Interface Language** (English or Irish, Gaeilge) can be switched with a button; it changes the app's own text but never what you typed. The theme and language are remembered per browser.
+Create a **Shopping List** and use **Share** to send its link. Anyone with the link can view and edit that list without an account. The list refreshes every five seconds while visible, and the home page reopens the last list used in that browser.
+
+Add **Items** (a name, a **Quantity** and a **Unit**), tick them **In Cart** while you shop (In Cart Items sink to the bottom and the state is saved), edit or delete them, or use **Clear List** to remove everything after a confirmation. The **Interface Language** button switches the app's own text between English and Irish (Gaeilge) while keeping what you typed. The theme and language are remembered per browser.
 
 Stack: Node 24, Express 5, Knex (SQLite in development, Postgres in production), plain HTML/CSS/JS.
 
@@ -11,11 +13,11 @@ Live app: https://shopping-list-production-6a17.up.railway.app
 ```bash
 npm install
 npm run migrate   # creates db/dev.sqlite3
-npm run seed      # optional sample Items
+npm run seed      # optional separate Shopping List with sample Items
 npm start         # http://localhost:3000
 ```
 
-Requires Node 24 or newer.
+Requires Node 24 or newer. To view the sample Items, open the `/l/<key>` path printed by `npm run seed` on your local server. Each run creates a separate Shopping List.
 
 ## Scripts
 
@@ -24,7 +26,7 @@ Requires Node 24 or newer.
 | `npm start` | Starts the server (`node ./bin/www`) on `PORT` (default 3000) |
 | `npm run dev` | Same, restarting on file changes (`node --watch`) |
 | `npm run migrate` | Applies database migrations (`knex migrate:latest`) |
-| `npm run seed` | Loads sample Items (`knex seed:run`) |
+| `npm run seed` | Creates a Shopping List with sample Items and prints its link path (`knex seed:run`) |
 | `npm test` | API and language-file tests (Vitest + supertest) |
 | `npm run test:e2e` | Browser tests (Playwright, Chromium) |
 
@@ -68,16 +70,18 @@ $env:TEST_DATABASE_URL="postgres://postgres:postgres@localhost:5432/shopping_lis
 
 ## API reference
 
-All endpoints are under `/api` and use JSON.
+All endpoints are under `/api` and use JSON. The `:key` in a list path is the **List Key**. It grants access to view and edit that Shopping List, so share it only with people who should have access.
 
 | Method and path | Body | Success |
 | --- | --- | --- |
-| `GET /api/items` | | 200, array of Items (not In Cart first, then In Cart; each by id) |
-| `POST /api/items` | `{ name, unit, quantity }` | 201, the created Item |
-| `PUT /api/items/:id` | `{ name, unit, quantity }` | 200, the updated Item (`in_cart` unchanged) |
-| `PATCH /api/items/:id` | `{ in_cart: boolean }` | 200, the updated Item |
-| `DELETE /api/items/:id` | | 204 |
-| `DELETE /api/items` | | 204 (Clear List) |
+| `POST /api/lists` | | 201, `{ id }` with the new List Key |
+| `GET /api/lists/:key` | | 200, `{ id }` with the List Key |
+| `GET /api/lists/:key/items` | | 200, Items ordered by In Cart state (unticked first), then by id |
+| `POST /api/lists/:key/items` | `{ name, unit, quantity }` | 201, the created Item |
+| `PUT /api/lists/:key/items/:id` | `{ name, unit, quantity }` | 200, the updated Item (preserves `in_cart`) |
+| `PATCH /api/lists/:key/items/:id` | `{ in_cart: boolean }` | 200, the updated Item |
+| `DELETE /api/lists/:key/items/:id` | | 204 |
+| `DELETE /api/lists/:key/items` | | 204 (Clear List) |
 | `GET /api/units` | | 200, ordered array of Unit codes |
 | `GET /api/version` | | 200, `{ version }` |
 
@@ -92,12 +96,15 @@ Errors always have the body `{ "error": "<message for developers>", "code": "<co
 | Code | Status | Meaning |
 | --- | --- | --- |
 | `invalid_name`, `invalid_quantity`, `invalid_unit`, `invalid_in_cart`, `invalid_id`, `invalid_json` | 400 | Validation failed or malformed JSON |
+| `list_not_found` | 404 | Unknown or malformed List Key |
 | `not_found` | 404 | Unknown Item id or unknown `/api` route |
 | `server_error` | 500 | Unexpected failure |
 
 ## Deploying to Railway
 
-Migrations run automatically on every deploy through the pre-deploy command `npm run migrate`; the app starts with `npm start`. Both are in `railway.json`. Railway sets `PORT` itself.
+`npm run migrate` must finish before the new app serves traffic. Railway runs it as the pre-deploy command and starts the app with `npm start`. Both commands are in `railway.json`. Railway sets `PORT` itself.
+
+When upgrading to v0.6.0, the migration moves every existing Item into one Shopping List. Find `Existing Items list: /l/<key>` in the Railway pre-deploy logs. Append the printed path to the live app URL and save the link privately. Anyone who has it can view and edit those Items.
 
 1. Create a new Railway project.
 2. Add a **PostgreSQL** database to the project.
@@ -106,10 +113,10 @@ Migrations run automatically on every deploy through the pre-deploy command `npm
    - `NODE_ENV=production`
    - `DATABASE_URL=${{Postgres.DATABASE_URL}}` (a reference variable; replace `Postgres` with the database service's name if different)
    - `DATABASE_SSL` is not needed: the service reaches Postgres over Railway's private network. Set it to `true` only if you connect through a public URL that requires SSL.
-5. In the service **Settings > Deploy**, check the **Pre-deploy Command**. Railway may not pick it up from `railway.json`; if the field is empty, set it to `npm run migrate`. Without it the database has no tables and `/api/items` returns 500 (`relation "items" does not exist`). The start command should be `npm start`.
+5. In the service **Settings > Deploy**, verify that the **Pre-deploy Command** is `npm run migrate` and the **Start Command** is `npm start`. If the pre-deploy field is empty, set it manually.
 6. In the service **Settings**, enable **Wait for CI**, so that deploys from `main` only start after the GitHub Actions checks pass. The toggle only appears once you have accepted Railway's updated GitHub permissions (Railway shows a banner for this). It also requires the workflow to have a `push` trigger on `main`, which `ci.yml` already has.
 7. In **Settings > Networking**, click **Generate Domain**, then put the URL at the top of this README.
-8. Check the deploy: `GET <url>/api/items` must return 200. A 500 with `relation "items" does not exist` means the migrations did not run (see step 5).
+8. Check that `GET <url>/api/version` returns `{ "version": "0.6.0" }`. Using the List Key from the migration log, check that `GET <url>/api/lists/<key>/items` returns 200 and includes the existing Items. Open the corresponding `/l/<key>` link in the browser to check the list.
 
 ## Author
 

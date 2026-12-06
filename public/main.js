@@ -244,7 +244,7 @@ async function createItem(itemData) {
     });
     listForm.reset();
     showMessage('success.added');
-    await renderGroceryList();
+    await refreshItems();
   } catch (error) {
     reportError(error);
   }
@@ -269,7 +269,7 @@ async function updateItem(itemRow, form, itemData) {
     closeEdit();
   }
   showMessage('success.updated');
-  await renderGroceryList();
+  await refreshItems();
 }
 
 // Set or clear In Cart. Always re-renders so the list shows the API's order
@@ -286,7 +286,7 @@ async function setInCart(id, inCart) {
   } catch (error) {
     reportError(error);
   }
-  await renderGroceryList();
+  await refreshItems();
 }
 
 //Delete item
@@ -297,7 +297,7 @@ async function deleteItem(id) {
   } catch (error) {
     reportError(error);
   }
-  await renderGroceryList();
+  await refreshItems();
 }
 
 //Clear entire list
@@ -309,7 +309,7 @@ async function clearList() {
   } catch (error) {
     reportError(error);
   }
-  await renderGroceryList();
+  await refreshItems();
 }
 
 // Builds a labelled field for the inline edit form. The label is visually hidden.
@@ -387,7 +387,7 @@ function startEdit(itemRow) {
   });
   cancelButton.addEventListener('click', function () {
     closeEdit();
-    renderGroceryList();
+    refreshItems();
   });
 
   editingRow = itemRow;
@@ -396,7 +396,7 @@ function startEdit(itemRow) {
 }
 
 // Fetch and render the Shopping List from the server.
-async function renderGroceryList({ pollSignal } = {}) {
+async function refreshItems({ pollSignal } = {}) {
   const refresh = ++latestListRefresh;
   let data;
   try {
@@ -544,10 +544,12 @@ let pollRequest;
 async function pollItems() {
   if (pollRequest || document.visibilityState !== 'visible') return;
   const request = new AbortController();
+  const timeout = setTimeout(() => request.abort(), 10_000);
   pollRequest = request;
   try {
-    await renderGroceryList({ pollSignal: request.signal });
+    await refreshItems({ pollSignal: request.signal });
   } finally {
+    clearTimeout(timeout);
     if (pollRequest === request) pollRequest = undefined;
   }
 }
@@ -594,7 +596,7 @@ async function openList() {
     return;
   }
 
-  if (await renderGroceryList()) {
+  if (await refreshItems()) {
     clearMessage();
     listForm.hidden = false;
     listSection.hidden = false;
