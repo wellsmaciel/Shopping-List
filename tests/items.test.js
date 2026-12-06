@@ -297,4 +297,58 @@ describe('DELETE /api/lists/:key/items', () => {
   it('returns 204 on an already empty list', async () => {
     expect((await request(app).delete(itemsPath)).status).toBe(204);
   });
+  describe('with in_cart=true (Clear In Cart)', () => {
+    const inCart = async (item) => {
+      await request(app).patch(`${itemsPath}/${item.id}`).send({ in_cart: true }).expect(200);
+    };
+
+    it('returns 204 and removes only the In Cart Items', async () => {
+      const a = (await add(milk)).body;
+      const b = (await add({ ...milk, name: 'Bread' })).body;
+      await add({ ...milk, name: 'Eggs' });
+      await inCart(a);
+      await inCart(b);
+      const res = await request(app).delete(`${itemsPath}?in_cart=true`);
+      expect(res.status).toBe(204);
+      const left = (await request(app).get(itemsPath)).body;
+      expect(left.map((item) => item.name)).toEqual(['Eggs']);
+    });
+
+    it('leaves another list untouched', async () => {
+      const otherId = (await request(app).post('/api/lists').expect(201)).body.id;
+      try {
+        const other = (await request(app).post(`/api/lists/${otherId}/items`).send(milk).expect(201)).body;
+        await request(app).patch(`/api/lists/${otherId}/items/${other.id}`).send({ in_cart: true }).expect(200);
+        await inCart((await add(milk)).body);
+        await request(app).delete(`${itemsPath}?in_cart=true`).expect(204);
+        const res = await request(app).get(`/api/lists/${otherId}/items`);
+        expect(res.body).toEqual([{ ...other, in_cart: true }]);
+      } finally {
+        await knex('lists').where({ id: otherId }).del();
+      }
+    });
+
+    it('returns 204 when no Item is In Cart and keeps the Items', async () => {
+      await add(milk);
+      expect((await request(app).delete(`${itemsPath}?in_cart=true`)).status).toBe(204);
+      expect((await request(app).get(itemsPath)).body).toHaveLength(1);
+    });
+
+    it.each(['in_cart=false', 'in_cart=', 'in_cart', 'in_cart=TRUE', 'in_cart=1', 'in_cart=true&in_cart=true'])(
+      'returns 400 invalid_in_cart for ?%s and removes nothing',
+      async (query) => {
+        await inCart((await add(milk)).body);
+        const res = await request(app).delete(`${itemsPath}?${query}`);
+        expect(res.status).toBe(400);
+        expect(res.body.code).toBe('invalid_in_cart');
+        expect((await request(app).get(itemsPath)).body).toHaveLength(1);
+      },
+    );
+
+    it('returns 404 list_not_found for an unknown key', async () => {
+      const res = await request(app).delete('/api/lists/abcdefghijklmnopqrstuv/items?in_cart=true');
+      expect(res.status).toBe(404);
+      expect(res.body.code).toBe('list_not_found');
+    });
+  });
 });

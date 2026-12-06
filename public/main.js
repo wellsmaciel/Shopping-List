@@ -33,9 +33,42 @@ async function showVersion() {
 }
 
 // Interface Language
+const languageSelect = document.getElementById('language-select');
+languageSelect.addEventListener('change', async function () {
+  try {
+    await i18n.setLanguage(languageSelect.value);
+    renderRecentLists();
+  } catch (error) {
+    languageSelect.value = document.documentElement.lang;
+    console.error('Error:', error);
+  }
+});
+
+// How-to guide
+const emptyGuide = document.getElementById('empty-how-to');
 {
-  document.getElementById('language-button').addEventListener('click', function () {
-    i18n.toggle().catch((error) => console.error('Error:', error));
+  const steps = document.getElementById('how-to-steps').content;
+  const helpButton = document.getElementById('help-button');
+  const dialog = document.getElementById('how-to-dialog');
+  emptyGuide.append(steps.cloneNode(true));
+  dialog.insertBefore(steps.cloneNode(true), dialog.querySelector('form'));
+
+  helpButton.addEventListener('click', () => dialog.showModal());
+  dialog.addEventListener('close', () => helpButton.focus());
+
+  function isBackdrop(event) {
+    if (event.target !== dialog) return false;
+    const { left, right, top, bottom } = dialog.getBoundingClientRect();
+    return event.clientX < left || event.clientX > right || event.clientY < top || event.clientY > bottom;
+  }
+
+  let pressedBackdrop = false;
+  dialog.addEventListener('pointerdown', (event) => {
+    pressedBackdrop = isBackdrop(event);
+  });
+  dialog.addEventListener('click', (event) => {
+    if (pressedBackdrop && isBackdrop(event)) dialog.close();
+    pressedBackdrop = false;
   });
 }
 
@@ -94,6 +127,14 @@ async function api(url, options) {
 
 function reportError(error) {
   if (error.code === 'list_not_found') {
+    if (listRoute) {
+      try {
+        forgetRecentList(decodeURIComponent(listRoute[1]));
+      } catch (decodeError) {
+        // A malformed key was never remembered.
+      }
+    }
+    currentListKey = null;
     showListNotFound();
     return;
   }
@@ -121,6 +162,7 @@ function showListNotFound() {
     notFoundSection.hidden = false;
     document.getElementById('list-not-found-heading').focus();
   }
+  renderRecentLists();
 }
 
 function showListRetry() {
@@ -143,6 +185,121 @@ function rememberListKey(key) {
   } catch (error) {
     // The Shopping List can still be opened by its link.
   }
+}
+
+// Recent Lists: the last Shopping Lists this browser opened, kept only in localStorage.
+const RECENT_LIMIT = 5;
+const RECENT_PREVIEW_LENGTH = 40;
+const listKeyPattern = /^[A-Za-z0-9_-]{22}$/;
+const recentDetails = document.getElementById('recent-lists');
+const recentItems = document.getElementById('recent-list-items');
+const recentNotFound = document.getElementById('recent-not-found');
+const recentNotFoundItems = document.getElementById('recent-not-found-items');
+let currentListKey = null;
+
+function readRecentLists() {
+  try {
+    const entries = JSON.parse(localStorage.getItem('recentLists'));
+    if (!Array.isArray(entries)) return [];
+    return entries
+      .filter(
+        (entry) =>
+          entry &&
+          typeof entry.key === 'string' &&
+          listKeyPattern.test(entry.key) &&
+          Number.isFinite(entry.openedAt) &&
+          typeof entry.preview === 'string',
+      )
+      .slice(0, RECENT_LIMIT);
+  } catch (error) {
+    return [];
+  }
+}
+
+function writeRecentLists(entries) {
+  try {
+    localStorage.setItem('recentLists', JSON.stringify(entries.slice(0, RECENT_LIMIT)));
+  } catch (error) {
+    // Recent Lists are a convenience; the app works without them.
+  }
+}
+
+function rememberRecentList(key) {
+  const entries = readRecentLists();
+  const existing = entries.find((entry) => entry.key === key);
+  const rest = entries.filter((entry) => entry.key !== key);
+  writeRecentLists([{ key, openedAt: Date.now(), preview: existing ? existing.preview : '' }, ...rest]);
+}
+
+function forgetRecentList(key) {
+  writeRecentLists(readRecentLists().filter((entry) => entry.key !== key));
+}
+
+function updateRecentPreview(items) {
+  if (!currentListKey) return;
+  const preview = items
+    .slice(0, 3)
+    .map((item) => item.name)
+    .join(', ')
+    .slice(0, RECENT_PREVIEW_LENGTH);
+  const entries = readRecentLists();
+  const entry = entries.find((candidate) => candidate.key === currentListKey);
+  if (!entry || entry.preview === preview) return;
+  entry.preview = preview;
+  writeRecentLists(entries);
+}
+
+function formatOpenedAt(openedAt) {
+  const seconds = Math.round((openedAt - Date.now()) / 1000);
+  const format = new Intl.RelativeTimeFormat(document.documentElement.lang, { numeric: 'auto' });
+  const units = [
+    ['day', 86400],
+    ['hour', 3600],
+    ['minute', 60],
+  ];
+  for (const [unit, size] of units) {
+    if (Math.abs(seconds) >= size) return format.format(Math.trunc(seconds / size), unit);
+  }
+  return format.format(0, 'second');
+}
+
+function renderRecentInto(listElement, entries) {
+  listElement.replaceChildren(
+    ...entries.map((entry) => {
+      const item = document.createElement('li');
+      const link = document.createElement('a');
+      link.href = `/l/${encodeURIComponent(entry.key)}`;
+      const preview = document.createElement('span');
+      preview.className = 'recent-preview';
+      preview.textContent = entry.preview || i18n.t('recent.empty');
+      const date = document.createElement('span');
+      date.className = 'recent-date';
+      date.textContent = formatOpenedAt(entry.openedAt);
+      link.append(preview, date);
+
+      const forget = document.createElement('button');
+      forget.type = 'button';
+      forget.className = 'recent-forget';
+      forget.textContent = '×';
+      forget.setAttribute('aria-label', i18n.t('recent.forget'));
+      forget.addEventListener('click', function () {
+        forgetRecentList(entry.key);
+        renderRecentLists();
+      });
+      item.append(link, forget);
+      return item;
+    }),
+  );
+}
+
+function renderRecentLists() {
+  const entries = readRecentLists();
+  const others = entries.filter((entry) => entry.key !== currentListKey);
+  renderRecentInto(recentItems, others);
+  recentDetails.hidden = others.length === 0;
+  const showMissing = !notFoundSection.hidden && entries.length > 0;
+  renderRecentInto(recentNotFoundItems, showMissing ? entries : []);
+  recentNotFound.hidden = !showMissing;
 }
 
 function openListLink(key) {
@@ -190,6 +347,13 @@ async function loadUnits() {
   fillUnitOptions(unitSelect);
 }
 
+// Clear In Cart Button: shown only while an Item is In Cart (and not while confirming Clear List)
+const clearInCartButton = document.getElementById('clear-in-cart-btn');
+let hasInCart = false;
+function syncClearInCart() {
+  clearInCartButton.hidden = !hasInCart || !document.getElementById('clear-confirm').hidden;
+}
+
 // Clear List Button, with an in-page confirm step
 {
   const clearButton = document.getElementById('clear-btn');
@@ -198,11 +362,13 @@ async function loadUnits() {
   function setConfirming(confirming) {
     confirmBox.hidden = !confirming;
     clearButton.hidden = confirming;
+    syncClearInCart();
   }
 
   clearButton.addEventListener('click', function () {
     setConfirming(true);
   });
+  clearInCartButton.addEventListener('click', clearInCart);
   document.getElementById('clear-cancel-btn').addEventListener('click', function () {
     setConfirming(false);
   });
@@ -216,11 +382,69 @@ async function loadUnits() {
 
 let latestListRefresh = 0;
 
+// Undo: a copy of the Items the last Delete, Clear List or Clear In Cart removed.
+// It is dropped after 8 s, at the next write, or once used.
+const UNDO_MS = 8000;
+const undoButton = document.getElementById('undo-btn');
+let undoItems = null;
+let undoTimer = null;
+let lastItems = [];
+
+function dropUndo() {
+  undoItems = null;
+  clearTimeout(undoTimer);
+  undoTimer = null;
+  undoButton.hidden = true;
+}
+
+function offerUndo(removed) {
+  if (removed.length === 0) return;
+  undoItems = removed.map(({ name, quantity, unit, in_cart }) => ({ name, quantity, unit, in_cart }));
+  undoButton.hidden = false;
+  undoTimer = setTimeout(dropUndo, UNDO_MS);
+}
+
+// Focus would fall to the page when the clicked button disappears: land on Undo instead.
+function keepFocus() {
+  if (!undoButton.hidden && (!document.activeElement || document.activeElement === document.body)) {
+    undoButton.focus();
+  }
+}
+
 function writeItems(url, options) {
   // A response requested before a local write cannot reflect that write.
   latestListRefresh += 1;
+  dropUndo();
   return api(url, options);
 }
+
+undoButton.addEventListener('click', async function () {
+  const items = undoItems;
+  if (!items) return;
+  dropUndo(); // also guards against a double click
+  try {
+    for (const item of items) {
+      const created = await writeItems(itemsApiUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: item.name, quantity: item.quantity, unit: item.unit }),
+      });
+      if (item.in_cart) {
+        await writeItems(`${itemsApiUrl}/${created.id}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ in_cart: true }),
+        });
+      }
+    }
+    showMessage('success.restored');
+  } catch (error) {
+    reportError(error);
+  }
+  await refreshItems();
+  // The Undo button is gone: keep focus where the user adds Items.
+  if (document.activeElement === document.body && !listForm.hidden) document.getElementById('item').focus();
+});
 
 // Handle form submission to add new item
 listForm.addEventListener('submit', function (event) {
@@ -291,25 +515,45 @@ async function setInCart(id, inCart) {
 
 //Delete item
 async function deleteItem(id) {
+  const removed = lastItems.filter((item) => item.id === id);
   try {
     await writeItems(`${itemsApiUrl}/${id}`, { method: 'DELETE' });
     showMessage('success.deleted');
+    offerUndo(removed);
   } catch (error) {
     reportError(error);
   }
   await refreshItems();
+  keepFocus();
 }
 
 //Clear entire list
 async function clearList() {
+  const removed = lastItems;
   try {
     await writeItems(itemsApiUrl, { method: 'DELETE' });
     closeEdit();
     showMessage('success.cleared');
+    offerUndo(removed);
   } catch (error) {
     reportError(error);
   }
   await refreshItems();
+  keepFocus();
+}
+
+// Clear In Cart: remove every In Cart Item at once
+async function clearInCart() {
+  const removed = lastItems.filter((item) => item.in_cart);
+  try {
+    await writeItems(`${itemsApiUrl}?in_cart=true`, { method: 'DELETE' });
+    showMessage('success.inCartCleared');
+    offerUndo(removed);
+  } catch (error) {
+    reportError(error);
+  }
+  await refreshItems();
+  keepFocus();
 }
 
 // Builds a labelled field for the inline edit form. The label is visually hidden.
@@ -424,6 +668,7 @@ function placeRows(rows, next) {
 }
 
 function showItems(items) {
+  lastItems = items;
   const present = new Set(items.map((item) => item.id));
   for (const [id, row] of itemRows) {
     if (present.has(id)) continue;
@@ -458,13 +703,19 @@ function showItems(items) {
     placeRows(rows.slice(0, focusedIndex), itemsList.firstChild);
     placeRows(rows.slice(focusedIndex + 1), focusedRow.nextSibling);
   }
+  const isEmpty = rows.length === 0;
+  emptyGuide.hidden = !isEmpty;
+  itemsList.hidden = isEmpty;
+  hasInCart = items.some((item) => item.in_cart);
+  syncClearInCart();
+  updateRecentPreview(items);
 }
 
 function createItemRow(id) {
   const listItem = document.createElement('li');
   const checkbox = document.createElement('input');
   const itemtext = document.createTextNode('');
-  const quantityText = document.createTextNode('');
+  const quantityLabel = document.createElement('span');
   const unitLabel = document.createElement('span');
   const deleteButton = document.createElement('button');
   const updateButton = document.createElement('button');
@@ -502,7 +753,8 @@ function createItemRow(id) {
   groceryContainer.appendChild(itemtextContainer);
   groceryContainer.appendChild(itemDetailsContainer);
   itemtextContainer.appendChild(itemtext);
-  itemDetailsContainer.appendChild(quantityText);
+  itemDetailsContainer.appendChild(quantityLabel);
+  itemDetailsContainer.appendChild(document.createTextNode(' - '));
   itemDetailsContainer.appendChild(unitLabel);
   btnsContainer.appendChild(updateButton);
   btnsContainer.appendChild(deleteButton);
@@ -515,7 +767,8 @@ function createItemRow(id) {
       listItem.dataset.inCart = item.in_cart;
       checkbox.checked = item.in_cart;
       itemtext.nodeValue = item.name;
-      quantityText.nodeValue = `${item.quantity} - `;
+      quantityLabel.dataset.i18nNumber = item.quantity;
+      quantityLabel.textContent = i18n.formatNumber(item.quantity);
       unitLabel.dataset.i18n = `unit.${item.unit}`;
       unitLabel.textContent = i18n.t(unitLabel.dataset.i18n);
     },
@@ -589,6 +842,9 @@ async function openList() {
 
     const { id } = await api(listApiUrl);
     rememberListKey(id);
+    currentListKey = id;
+    rememberRecentList(id);
+    renderRecentLists();
     await loadUnits();
   } catch (error) {
     reportError(error);
@@ -608,6 +864,8 @@ async function openList() {
 
 (async function start() {
   await i18n.init();
+  languageSelect.value = document.documentElement.lang;
+  languageSelect.disabled = false;
   showVersion();
   await openList();
 })();

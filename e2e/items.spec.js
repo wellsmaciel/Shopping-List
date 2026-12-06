@@ -33,7 +33,7 @@ test('an invalid add shows an in-page error and lists nothing', async ({ page, s
   await addItem(page, { name: '   ', quantity: 1, unit: 'box' });
 
   await expect(page.getByTestId('message')).toHaveText('Enter an item name of 1 to 100 characters.');
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'My List' }).getByRole('listitem')).toHaveCount(0);
 });
 
 test('shows a network error message when the server cannot be reached', async ({ page, shoppingList }) => {
@@ -115,7 +115,7 @@ test('Clear List: cancelling keeps the Items, confirming empties the list', asyn
 
   await page.getByRole('button', { name: 'Clear List', exact: true }).click();
   await page.getByRole('button', { name: 'Yes, clear it', exact: true }).click();
-  await expect(page.getByRole('listitem')).toHaveCount(0);
+  await expect(page.getByRole('list', { name: 'My List' }).getByRole('listitem')).toHaveCount(0);
   await expect(page.getByTestId('message')).toHaveText('List cleared.');
 });
 
@@ -125,7 +125,7 @@ test('messages and Unit labels follow the Interface Language', async ({ page, re
   await addItem(page, { name: '   ', quantity: 1, unit: 'box' });
   await expect(page.getByTestId('message')).toHaveText('Enter an item name of 1 to 100 characters.');
 
-  await page.getByRole('button', { name: 'Gaeilge' }).click();
+  await page.getByRole('combobox', { name: 'Language' }).selectOption('ga');
   await expect(page.getByTestId('message')).toHaveText('Cuir isteach ainm earra idir 1 agus 100 carachtar.');
   await expect(page.getByRole('listitem').filter({ hasText: 'Rice' })).toContainText('2 - Cileagram');
 });
@@ -153,4 +153,24 @@ test('ticking an Item moves it to the bottom, survives a reload, and unticking r
   await expect(rows.nth(0)).toContainText('Milk');
   await expect(rows.nth(0)).toHaveAttribute('data-in-cart', 'false');
   await expect(page.getByRole('checkbox', { name: 'In cart: Milk' })).not.toBeChecked();
+});
+
+test('Clear In Cart: removes the marked Items, keeps the rest, and the button hides when none is marked', async ({ page, request, shoppingList }) => {
+  for (const name of ['Milk', 'Bread', 'Eggs']) {
+    await request.post(shoppingList.itemsUrl, { data: { name, unit: 'pack', quantity: 1 } });
+  }
+  await page.goto(shoppingList.url);
+  const button = page.getByRole('button', { name: 'Remove In Cart items', exact: true });
+  await expect(page.getByRole('listitem')).toHaveCount(3);
+  await expect(button).toBeHidden();
+
+  await page.getByRole('listitem').filter({ hasText: 'Milk' }).getByRole('checkbox').check();
+  await expect(button).toBeVisible();
+  await page.getByRole('listitem').filter({ hasText: 'Bread' }).getByRole('checkbox').check();
+  await button.click();
+
+  await expect(page.getByTestId('message')).toHaveText('In Cart items removed.');
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('listitem')).toContainText('Eggs');
+  await expect(button).toBeHidden();
 });

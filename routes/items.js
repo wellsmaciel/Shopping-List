@@ -103,8 +103,15 @@ items.delete('/:id', async function (req, res) {
   res.status(204).end();
 });
 
-// Clear List
+// Clear List, or Clear In Cart with ?in_cart=true
 items.delete('/', async function (req, res) {
+  if (Object.hasOwn(req.query, 'in_cart')) {
+    if (req.query.in_cart !== 'true') {
+      return sendFailure(res, badRequest('invalid_in_cart', 'in_cart must be true'));
+    }
+    await listItems(req).where({ in_cart: true }).del();
+    return res.status(204).end();
+  }
   await listItems(req).del();
   res.status(204).end();
 });

@@ -1,8 +1,12 @@
 # Shopping List
 
-Create a **Shopping List** and use **Share** to send its link. Anyone with the link can view and edit that list without an account. The list refreshes every five seconds while visible, and the home page reopens the last list used in that browser.
+Create a **Shopping List** and use **Share** to send its link. Anyone with the link can view and edit that list without an account. The list refreshes every five seconds while visible, and the home page reopens the last list used in that browser. **Recent Lists** shows the last five lists that browser opened, so you can go back to them. Forgetting one only removes it from the browser, not from the server.
 
-Add **Items** (a name, a **Quantity** and a **Unit**), tick them **In Cart** while you shop (In Cart Items sink to the bottom and the state is saved), edit or delete them, or use **Clear List** to remove everything after a confirmation. The **Interface Language** button switches the app's own text between English and Irish (Gaeilge) while keeping what you typed. The theme and language are remembered per browser.
+Add **Items** (a name, a **Quantity** and a **Unit**), tick them **In Cart** while you shop (In Cart Items sink to the bottom and the state is saved), edit or delete them, use **Clear In Cart** to remove every In Cart Item at once, or use **Clear List** to remove everything after a confirmation. After a delete or a clear, **Undo** brings the Items back for a few seconds. An empty list shows a short how-to, and the **?** button reopens it at any time.
+
+The **Interface Language** picker switches the app's own text between English, Irish (Gaeilge), Brazilian Portuguese and Spanish, and keeps what you typed. On the first visit the app follows the browser's language. The theme and language are remembered per browser.
+
+The app is installable: browsers offer **Install** or **Add to Home Screen**, and it then opens in its own window. It has no offline mode.
 
 Stack: Node 24, Express 5, Knex (SQLite in development, Postgres in production), plain HTML/CSS/JS.
 
@@ -82,6 +86,7 @@ All endpoints are under `/api` and use JSON. The `:key` in a list path is the **
 | `PATCH /api/lists/:key/items/:id` | `{ in_cart: boolean }` | 200, the updated Item |
 | `DELETE /api/lists/:key/items/:id` | | 204 |
 | `DELETE /api/lists/:key/items` | | 204 (Clear List) |
+| `DELETE /api/lists/:key/items?in_cart=true` | | 204 (Clear In Cart: removes only In Cart Items; any other `in_cart` value is a 400 `invalid_in_cart`) |
 | `GET /api/units` | | 200, ordered array of Unit codes |
 | `GET /api/version` | | 200, `{ version }` |
 
@@ -116,7 +121,7 @@ When upgrading to v0.6.0, the migration moves every existing Item into one Shopp
 5. In the service **Settings > Deploy**, verify that the **Pre-deploy Command** is `npm run migrate` and the **Start Command** is `npm start`. If the pre-deploy field is empty, set it manually.
 6. In the service **Settings**, enable **Wait for CI**, so that deploys from `main` only start after the GitHub Actions checks pass. The toggle only appears once you have accepted Railway's updated GitHub permissions (Railway shows a banner for this). It also requires the workflow to have a `push` trigger on `main`, which `ci.yml` already has.
 7. In **Settings > Networking**, click **Generate Domain**, then put the URL at the top of this README.
-8. Check that `GET <url>/api/version` returns `{ "version": "0.6.0" }`. Using the List Key from the migration log, check that `GET <url>/api/lists/<key>/items` returns 200 and includes the existing Items. Open the corresponding `/l/<key>` link in the browser to check the list.
+8. Check that `GET <url>/api/version` returns `{ "version": "0.7.0" }`. Using the List Key from the migration log, check that `GET <url>/api/lists/<key>/items` returns 200 and includes the existing Items. Open the corresponding `/l/<key>` link in the browser to check the list.
 
 ## Author
 
