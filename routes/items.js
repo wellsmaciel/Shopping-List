@@ -36,8 +36,12 @@ function sendFailure(res, failure) {
   res.status(failure.status).json({ error: failure.error, code: failure.code });
 }
 
+function listItems(req) {
+  return knex('items').where({ list_id: req.listId });
+}
+
 items.get('/', async function (req, res) {
-  const rows = await knex('items').select(COLUMNS).orderBy([
+  const rows = await listItems(req).select(COLUMNS).orderBy([
     { column: 'in_cart', order: 'asc' },
     { column: 'id', order: 'asc' },
   ]);
@@ -49,7 +53,7 @@ items.post('/', async function (req, res) {
   if (failure) return sendFailure(res, failure);
 
   // returning() makes Postgres hand back the real id (SQLite supports it too).
-  const rows = await knex('items').insert(value).returning(COLUMNS);
+  const rows = await knex('items').insert({ ...value, list_id: req.listId }).returning(COLUMNS);
   res.status(201).json(toItem(rows[0]));
 });
 
@@ -72,7 +76,7 @@ items.put('/:id', async function (req, res) {
   const { value, failure } = validateItem(req.body);
   if (failure) return sendFailure(res, failure);
 
-  const rows = id === null ? [] : await knex('items').where({ id }).update(value).returning(COLUMNS);
+  const rows = id === null ? [] : await listItems(req).where({ id }).update(value).returning(COLUMNS);
   if (rows.length === 0) return notFound(res);
   res.status(200).json(toItem(rows[0]));
 });
@@ -85,7 +89,7 @@ items.patch('/:id', async function (req, res) {
     return sendFailure(res, badRequest('invalid_in_cart', 'in_cart must be true or false'));
   }
 
-  const rows = id === null ? [] : await knex('items').where({ id }).update({ in_cart }).returning(COLUMNS);
+  const rows = id === null ? [] : await listItems(req).where({ id }).update({ in_cart }).returning(COLUMNS);
   if (rows.length === 0) return notFound(res);
   res.status(200).json(toItem(rows[0]));
 });
@@ -94,14 +98,14 @@ items.delete('/:id', async function (req, res) {
   const { id, failure } = parseId(req.params.id);
   if (failure) return sendFailure(res, failure);
 
-  const deleted = id === null ? 0 : await knex('items').where({ id }).del();
+  const deleted = id === null ? 0 : await listItems(req).where({ id }).del();
   if (deleted === 0) return notFound(res);
   res.status(204).end();
 });
 
 // Clear List
 items.delete('/', async function (req, res) {
-  await knex('items').del();
+  await listItems(req).del();
   res.status(204).end();
 });
 

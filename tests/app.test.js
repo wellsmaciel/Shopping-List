@@ -8,7 +8,7 @@ describe('GET /api/version', () => {
     const res = await request(app).get('/api/version');
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ version: pkg.version });
-    expect(res.body.version).toBe('0.5.0');
+    expect(res.body.version).toBe('0.6.0');
   });
 });
 
@@ -22,7 +22,7 @@ describe('JSON error handler', () => {
 
   it('returns 400 invalid_json for a malformed JSON body', async () => {
     const res = await request(app)
-      .post('/api/items')
+      .post('/api/lists')
       .set('Content-Type', 'application/json')
       .send('{"name": ');
     expect(res.status).toBe(400);
@@ -36,5 +36,12 @@ describe('static frontend', () => {
     const res = await request(app).get('/');
     expect(res.status).toBe(200);
     expect(res.type).toBe('text/html');
+  });
+
+  it.each(['/l/AAAAAAAAAAAAAAAAAAAAAA', '/l/%E0%A4%A'])('serves the List page privately at %s', async (url) => {
+    const res = await request(app).get(url).expect(200);
+    expect(res.type).toBe('text/html');
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
   });
 });

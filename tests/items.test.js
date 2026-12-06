@@ -1,16 +1,25 @@
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRequire } from 'node:module';
 import app from '../app';
 
 const knex = createRequire(import.meta.url)('../db/knex');
 
+let listId;
+let itemsPath;
+
 beforeEach(async () => {
-  await knex('items').del();
+  const res = await request(app).post('/api/lists').expect(201);
+  listId = res.body.id;
+  itemsPath = `/api/lists/${listId}/items`;
+});
+
+afterEach(async () => {
+  await knex('lists').where({ id: listId }).del();
 });
 
 const milk = { name: 'Milk', unit: 'liters', quantity: 2 };
-const add = (body) => request(app).post('/api/items').send(body);
+const add = (body) => request(app).post(itemsPath).send(body);
 
 describe('GET /api/units', () => {
   it('returns the ordered Unit codes', async () => {
@@ -20,7 +29,7 @@ describe('GET /api/units', () => {
   });
 });
 
-describe('POST /api/items', () => {
+describe('POST /api/lists/:key/items', () => {
   it('returns 201 with the full Item and a real id', async () => {
     const res = await add(milk);
     expect(res.status).toBe(201);
@@ -30,7 +39,7 @@ describe('POST /api/items', () => {
 
   it('can be found again by the id it returned', async () => {
     const created = (await add(milk)).body;
-    const list = (await request(app).get('/api/items')).body;
+    const list = (await request(app).get(itemsPath)).body;
     expect(list.find((item) => item.id === created.id)).toEqual(created);
   });
 
@@ -85,26 +94,26 @@ describe('POST /api/items', () => {
   });
 
   it('rejects an empty request with a validation code', async () => {
-    const res = await request(app).post('/api/items');
+    const res = await request(app).post(itemsPath);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('invalid_name');
   });
 
   it('rejects malformed JSON with invalid_json', async () => {
-    const res = await request(app).post('/api/items').set('Content-Type', 'application/json').send('{"name": ');
+    const res = await request(app).post(itemsPath).set('Content-Type', 'application/json').send('{"name": ');
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('invalid_json');
   });
 
   it('stores nothing when validation fails', async () => {
     await add({ name: '', unit: 'box', quantity: 1 });
-    expect((await request(app).get('/api/items')).body).toEqual([]);
+    expect((await request(app).get(itemsPath)).body).toEqual([]);
   });
 });
 
-describe('GET /api/items', () => {
+describe('GET /api/lists/:key/items', () => {
   it('returns an empty array for an empty list', async () => {
-    const res = await request(app).get('/api/items');
+    const res = await request(app).get(itemsPath);
     expect(res.status).toBe(200);
     expect(res.body).toEqual([]);
   });
@@ -113,13 +122,13 @@ describe('GET /api/items', () => {
     const a = (await add({ ...milk, name: 'A' })).body;
     const b = (await add({ ...milk, name: 'B' })).body;
     const c = (await add({ ...milk, name: 'C' })).body;
-    const res = await request(app).get('/api/items');
+    const res = await request(app).get(itemsPath);
     expect(res.body.map((item) => item.id)).toEqual([a.id, b.id, c.id]);
   });
 });
 
-describe('PUT /api/items/:id', () => {
-  const edit = (id, body) => request(app).put(`/api/items/${id}`).send(body);
+describe('PUT /api/lists/:key/items/:id', () => {
+  const edit = (id, body) => request(app).put(`${itemsPath}/${id}`).send(body);
   const updated = { name: 'Oat milk', unit: 'bottles', quantity: 3 };
 
   it('returns 200 with the full updated Item and stores it', async () => {
@@ -127,13 +136,13 @@ describe('PUT /api/items/:id', () => {
     const res = await edit(created.id, updated);
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ id: created.id, ...updated, in_cart: false });
-    const list = (await request(app).get('/api/items')).body;
+    const list = (await request(app).get(itemsPath)).body;
     expect(list).toEqual([res.body]);
   });
 
   it('leaves in_cart unchanged', async () => {
     const created = (await add(milk)).body;
-    await request(app).patch(`/api/items/${created.id}`).send({ in_cart: true });
+    await request(app).patch(`${itemsPath}/${created.id}`).send({ in_cart: true });
     const res = await edit(created.id, updated);
     expect(res.status).toBe(200);
     expect(res.body.in_cart).toBe(true);
@@ -144,7 +153,7 @@ describe('PUT /api/items/:id', () => {
     const b = (await add({ ...milk, name: 'B' })).body;
     const res = await edit(a.id, { ...updated, name: '  Tea  ' });
     expect(res.body.name).toBe('Tea');
-    const list = (await request(app).get('/api/items')).body;
+    const list = (await request(app).get(itemsPath)).body;
     expect(list.find((item) => item.id === b.id)).toEqual(b);
   });
 
@@ -163,7 +172,7 @@ describe('PUT /api/items/:id', () => {
     const res = await edit(created.id, body);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe(code);
-    expect((await request(app).get('/api/items')).body).toEqual([created]);
+    expect((await request(app).get(itemsPath)).body).toEqual([created]);
   });
 
   it('returns 404 not_found for an unknown id', async () => {
@@ -185,9 +194,9 @@ describe('PUT /api/items/:id', () => {
   });
 });
 
-describe('PATCH /api/items/:id', () => {
-  const patch = (id, body) => request(app).patch(`/api/items/${id}`).send(body);
-  const ids = async () => (await request(app).get('/api/items')).body.map((item) => item.id);
+describe('PATCH /api/lists/:key/items/:id', () => {
+  const patch = (id, body) => request(app).patch(`${itemsPath}/${id}`).send(body);
+  const ids = async () => (await request(app).get(itemsPath)).body.map((item) => item.id);
 
   it('sets in_cart to true and back to false, returning the full Item', async () => {
     const created = (await add(milk)).body;
@@ -225,7 +234,7 @@ describe('PATCH /api/items/:id', () => {
     const res = await patch(created.id, body);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('invalid_in_cart');
-    expect((await request(app).get('/api/items')).body).toEqual([created]);
+    expect((await request(app).get(itemsPath)).body).toEqual([created]);
   });
 
   it('returns 404 not_found for an unknown id', async () => {
@@ -247,45 +256,45 @@ describe('PATCH /api/items/:id', () => {
   });
 });
 
-describe('DELETE /api/items/:id', () => {
+describe('DELETE /api/lists/:key/items/:id', () => {
   it('returns 204 and removes only that Item', async () => {
     const a = (await add({ ...milk, name: 'A' })).body;
     const b = (await add({ ...milk, name: 'B' })).body;
-    const res = await request(app).delete(`/api/items/${a.id}`);
+    const res = await request(app).delete(`${itemsPath}/${a.id}`);
     expect(res.status).toBe(204);
-    const list = (await request(app).get('/api/items')).body;
+    const list = (await request(app).get(itemsPath)).body;
     expect(list.map((item) => item.id)).toEqual([b.id]);
   });
 
   it('returns 404 not_found for an unknown id', async () => {
-    const res = await request(app).delete('/api/items/999999');
+    const res = await request(app).delete(`${itemsPath}/999999`);
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('not_found');
   });
 
   it('returns 404 not_found for a very large id', async () => {
-    const res = await request(app).delete('/api/items/99999999999999');
+    const res = await request(app).delete(`${itemsPath}/99999999999999`);
     expect(res.status).toBe(404);
     expect(res.body.code).toBe('not_found');
   });
 
   it.each(['abc', '0', '-1', '1.5', '1abc'])('returns 400 invalid_id for %s', async (id) => {
-    const res = await request(app).delete(`/api/items/${id}`);
+    const res = await request(app).delete(`${itemsPath}/${id}`);
     expect(res.status).toBe(400);
     expect(res.body.code).toBe('invalid_id');
   });
 });
 
-describe('DELETE /api/items', () => {
+describe('DELETE /api/lists/:key/items', () => {
   it('returns 204 and clears the list', async () => {
     await add(milk);
     await add(milk);
-    const res = await request(app).delete('/api/items');
+    const res = await request(app).delete(itemsPath);
     expect(res.status).toBe(204);
-    expect((await request(app).get('/api/items')).body).toEqual([]);
+    expect((await request(app).get(itemsPath)).body).toEqual([]);
   });
 
   it('returns 204 on an already empty list', async () => {
-    expect((await request(app).delete('/api/items')).status).toBe(204);
+    expect((await request(app).delete(itemsPath)).status).toBe(204);
   });
 });
