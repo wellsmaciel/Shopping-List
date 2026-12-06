@@ -22,7 +22,7 @@ describe('JSON error handler', () => {
 
   it('returns 400 invalid_json for a malformed JSON body', async () => {
     const res = await request(app)
-      .post('/api/items')
+      .post('/api/lists')
       .set('Content-Type', 'application/json')
       .send('{"name": ');
     expect(res.status).toBe(400);
