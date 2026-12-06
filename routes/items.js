@@ -48,8 +48,9 @@ items.post('/', async function (req, res) {
   const { value, failure } = validateItem(req.body);
   if (failure) return sendFailure(res, failure);
 
+  const { id: list_id } = await knex('lists').first('id');
   // returning() makes Postgres hand back the real id (SQLite supports it too).
-  const rows = await knex('items').insert(value).returning(COLUMNS);
+  const rows = await knex('items').insert({ ...value, list_id }).returning(COLUMNS);
   res.status(201).json(toItem(rows[0]));
 });
 

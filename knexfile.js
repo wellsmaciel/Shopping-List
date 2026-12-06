@@ -7,6 +7,12 @@ const sharedSeeds = {
   directory: './db/seeds',
 };
 
+const sqlitePool = {
+  afterCreate(connection, done) {
+    connection.run('PRAGMA foreign_keys = ON', (error) => done(error, connection));
+  },
+};
+
 // Postgres SSL is controlled by DATABASE_SSL=true|false (default: false).
 const useSsl = process.env.DATABASE_SSL === 'true';
 
@@ -22,6 +28,7 @@ module.exports = {
     migrations: sharedMigrations,
     seeds: sharedSeeds,
     useNullAsDefault: true,
+    pool: sqlitePool,
   },
 
   // In-memory SQLite by default; Postgres when TEST_DATABASE_URL is set.
@@ -40,7 +47,7 @@ module.exports = {
         seeds: sharedSeeds,
         useNullAsDefault: true,
         // Each pooled connection would be a separate in-memory database.
-        pool: { min: 1, max: 1 },
+        pool: { ...sqlitePool, min: 1, max: 1 },
       },
 
   production: {
