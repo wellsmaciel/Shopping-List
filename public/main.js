@@ -112,6 +112,7 @@ const createListButton = document.getElementById('create-list');
 const retryListButton = document.getElementById('retry-list');
 
 function showListNotFound() {
+  stopListPolling();
   clearMessage();
   listForm.hidden = true;
   listSection.hidden = true;
@@ -213,6 +214,14 @@ async function loadUnits() {
 
 // API interaction functions
 
+let latestListRefresh = 0;
+
+function writeItems(url, options) {
+  // A response requested before a local write cannot reflect that write.
+  latestListRefresh += 1;
+  return api(url, options);
+}
+
 // Handle form submission to add new item
 listForm.addEventListener('submit', function (event) {
   event.preventDefault();
@@ -226,7 +235,7 @@ listForm.addEventListener('submit', function (event) {
 //Create new item
 async function createItem(itemData) {
   try {
-    await api(itemsApiUrl, {
+    await writeItems(itemsApiUrl, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -241,10 +250,10 @@ async function createItem(itemData) {
   }
 }
 
-// Update item. Resolves true on success; on failure shows the error and resolves false.
-async function updateItem(id, itemData) {
+async function updateItem(itemRow, form, itemData) {
+  let updated;
   try {
-    await api(`${itemsApiUrl}/${id}`, {
+    updated = await writeItems(`${itemsApiUrl}/${itemRow.item.id}`, {
       method: 'PUT',
       headers: {
         'Content-Type': 'application/json',
@@ -253,18 +262,21 @@ async function updateItem(id, itemData) {
     });
   } catch (error) {
     reportError(error);
-    return false;
+    return;
+  }
+  if (editingRow === itemRow && itemRow.element.firstElementChild === form) {
+    if (!itemRow.removed) itemRow.update(updated);
+    closeEdit();
   }
   showMessage('success.updated');
   await renderGroceryList();
-  return true;
 }
 
 // Set or clear In Cart. Always re-renders so the list shows the API's order
 // (and a failed change reverts the checkbox).
 async function setInCart(id, inCart) {
   try {
-    await api(`${itemsApiUrl}/${id}`, {
+    await writeItems(`${itemsApiUrl}/${id}`, {
       method: 'PATCH',
       headers: {
         'Content-Type': 'application/json',
@@ -280,7 +292,7 @@ async function setInCart(id, inCart) {
 //Delete item
 async function deleteItem(id) {
   try {
-    await api(`${itemsApiUrl}/${id}`, { method: 'DELETE' });
+    await writeItems(`${itemsApiUrl}/${id}`, { method: 'DELETE' });
     showMessage('success.deleted');
   } catch (error) {
     reportError(error);
@@ -291,7 +303,8 @@ async function deleteItem(id) {
 //Clear entire list
 async function clearList() {
   try {
-    await api(itemsApiUrl, { method: 'DELETE' });
+    await writeItems(itemsApiUrl, { method: 'DELETE' });
+    closeEdit();
     showMessage('success.cleared');
   } catch (error) {
     reportError(error);
@@ -322,12 +335,27 @@ function editButton(className, key, type) {
   return button;
 }
 
-// Swaps an Item row for an inline form pre-filled with its values.
-// Only one row is editable at a time: opening another edit re-renders the list.
-async function startEdit(item) {
-  await renderGroceryList();
-  const row = document.querySelector(`#result li[data-id="${item.id}"]`);
-  if (!row) return;
+const itemsList = document.getElementById('result');
+const itemRows = new Map();
+let editingRow;
+
+function closeEdit() {
+  if (!editingRow) return;
+  if (editingRow.removed) {
+    editingRow.element.remove();
+    itemRows.delete(editingRow.item.id);
+  } else {
+    editingRow.showItem();
+    i18n.apply(editingRow.element);
+  }
+  editingRow = undefined;
+}
+
+// Swaps one Item row for an inline form. Refreshes can update the row's
+// Shopping List data while its form stays open.
+function startEdit(itemRow) {
+  closeEdit();
+  const { item } = itemRow;
 
   const form = document.createElement('form');
   form.className = 'edit-form';
@@ -351,101 +379,200 @@ async function startEdit(item) {
 
   form.addEventListener('submit', function (event) {
     event.preventDefault();
-    updateItem(item.id, {
+    updateItem(itemRow, form, {
       name: nameInput.value,
       quantity: parseInt(quantityInput.value, 10),
       unit: unitInput.value,
     });
   });
   cancelButton.addEventListener('click', function () {
+    closeEdit();
     renderGroceryList();
   });
 
-  row.innerHTML = '';
-  row.appendChild(form);
+  editingRow = itemRow;
+  itemRow.element.replaceChildren(form);
   nameInput.focus();
 }
 
-// Fetch and render grocery list from the server
-async function renderGroceryList() {
+// Fetch and render the Shopping List from the server.
+async function renderGroceryList({ pollSignal } = {}) {
+  const refresh = ++latestListRefresh;
   let data;
   try {
-    data = await api(itemsApiUrl);
+    data = await api(itemsApiUrl, { signal: pollSignal });
   } catch (error) {
-    reportError(error);
+    if (pollSignal?.aborted || refresh !== latestListRefresh) return false;
+    if (!pollSignal || error.code === 'list_not_found') {
+      reportError(error);
+    }
     return false;
   }
+  if (pollSignal?.aborted || refresh !== latestListRefresh || !notFoundSection.hidden) return false;
 
-  const list = document.getElementById('result'); // Clear existing list items
-  list.innerHTML = '';
-
-  data.forEach((item) => {
-    const listItem = document.createElement('li');
-    const checkbox = document.createElement('input');
-    const itemtext = document.createTextNode(item.name);
-    const quantityText = document.createTextNode(`${item.quantity} - `);
-    const unitLabel = document.createElement('span');
-    const deleteButton = document.createElement('button');
-    const updateButton = document.createElement('button');
-    const groceryContainer = document.createElement('div');
-    const itemtextContainer = document.createElement('div');
-    const itemDetailsContainer = document.createElement('div');
-    const checkboxContainer = document.createElement('div');
-    const btnsContainer = document.createElement('div');
-
-    const checkboxLabelText = document.createElement('span');
-
-    listItem.dataset.id = item.id;
-    listItem.dataset.inCart = item.in_cart;
-    checkbox.type = 'checkbox';
-    checkbox.checked = item.in_cart;
-    checkboxLabelText.className = 'visually-hidden';
-    checkboxLabelText.dataset.i18n = 'item.inCart';
-    checkboxLabelText.textContent = i18n.t('item.inCart');
-    // Accessible name: "In cart:" (translated) followed by the visible Item name.
-    checkboxLabelText.id = `in-cart-label-${item.id}`;
-    itemtextContainer.id = `item-name-${item.id}`;
-    checkbox.setAttribute('aria-labelledby', `${checkboxLabelText.id} ${itemtextContainer.id}`);
-    checkboxContainer.className = 'checkbox-container';
-    groceryContainer.className = 'grocery-item';
-    btnsContainer.className = 'buttons-container';
-    updateButton.className = 'update-button';
-    updateButton.dataset.i18n = 'button.update';
-    updateButton.textContent = i18n.t('button.update');
-    deleteButton.className = 'delete-button';
-    deleteButton.dataset.i18n = 'button.delete';
-    deleteButton.textContent = i18n.t('button.delete');
-    unitLabel.dataset.i18n = `unit.${item.unit}`;
-    unitLabel.textContent = i18n.t(`unit.${item.unit}`);
-    itemDetailsContainer.className = 'item-details';
-    itemtextContainer.className = 'item-text';
-
-    checkboxContainer.appendChild(checkbox);
-    checkboxContainer.appendChild(checkboxLabelText);
-    listItem.appendChild(checkboxContainer);
-    groceryContainer.appendChild(itemtextContainer);
-    groceryContainer.appendChild(itemDetailsContainer);
-    listItem.appendChild(groceryContainer);
-    itemtextContainer.appendChild(itemtext);
-    itemDetailsContainer.appendChild(quantityText);
-    itemDetailsContainer.appendChild(unitLabel);
-    list.appendChild(listItem);
-    btnsContainer.appendChild(updateButton);
-    btnsContainer.appendChild(deleteButton);
-    listItem.appendChild(btnsContainer);
-
-    checkbox.addEventListener('change', function () {
-      setInCart(item.id, checkbox.checked);
-    });
-    updateButton.addEventListener('click', function () {
-      startEdit(item);
-    });
-    deleteButton.addEventListener('click', function () {
-      deleteItem(item.id);
-    });
-  });
+  showItems(data);
   return true;
 }
+
+// Place the rows around the focused row so its input stays in the document,
+// even when an In Cart change moves that row to a new position.
+function placeRows(rows, next) {
+  for (const row of rows) {
+    if (row !== next) itemsList.insertBefore(row, next);
+    next = row.nextSibling;
+  }
+}
+
+function showItems(items) {
+  const present = new Set(items.map((item) => item.id));
+  for (const [id, row] of itemRows) {
+    if (present.has(id)) continue;
+    if (row === editingRow) {
+      // The user can cancel this draft or see the usual error if they save it.
+      row.removed = true;
+    } else {
+      row.element.remove();
+      itemRows.delete(id);
+    }
+  }
+
+  const rows = items.map((item) => {
+    let row = itemRows.get(item.id);
+    if (!row) {
+      row = createItemRow(item.id);
+      itemRows.set(item.id, row);
+    }
+    row.update(item);
+    return row.element;
+  });
+  if (editingRow?.removed) {
+    const position = Array.from(itemsList.children).indexOf(editingRow.element);
+    rows.splice(position, 0, editingRow.element);
+  }
+
+  const focusedRow = document.activeElement?.closest('li');
+  const focusedIndex = rows.indexOf(focusedRow);
+  if (focusedIndex === -1) {
+    placeRows(rows, itemsList.firstChild);
+  } else {
+    placeRows(rows.slice(0, focusedIndex), itemsList.firstChild);
+    placeRows(rows.slice(focusedIndex + 1), focusedRow.nextSibling);
+  }
+}
+
+function createItemRow(id) {
+  const listItem = document.createElement('li');
+  const checkbox = document.createElement('input');
+  const itemtext = document.createTextNode('');
+  const quantityText = document.createTextNode('');
+  const unitLabel = document.createElement('span');
+  const deleteButton = document.createElement('button');
+  const updateButton = document.createElement('button');
+  const groceryContainer = document.createElement('div');
+  const itemtextContainer = document.createElement('div');
+  const itemDetailsContainer = document.createElement('div');
+  const checkboxContainer = document.createElement('div');
+  const btnsContainer = document.createElement('div');
+
+  const checkboxLabelText = document.createElement('span');
+
+  listItem.dataset.id = id;
+  checkbox.type = 'checkbox';
+  checkboxLabelText.className = 'visually-hidden';
+  checkboxLabelText.dataset.i18n = 'item.inCart';
+  checkboxLabelText.textContent = i18n.t('item.inCart');
+  // Accessible name: "In cart:" (translated) followed by the visible Item name.
+  checkboxLabelText.id = `in-cart-label-${id}`;
+  itemtextContainer.id = `item-name-${id}`;
+  checkbox.setAttribute('aria-labelledby', `${checkboxLabelText.id} ${itemtextContainer.id}`);
+  checkboxContainer.className = 'checkbox-container';
+  groceryContainer.className = 'grocery-item';
+  btnsContainer.className = 'buttons-container';
+  updateButton.className = 'update-button';
+  updateButton.dataset.i18n = 'button.update';
+  updateButton.textContent = i18n.t('button.update');
+  deleteButton.className = 'delete-button';
+  deleteButton.dataset.i18n = 'button.delete';
+  deleteButton.textContent = i18n.t('button.delete');
+  itemDetailsContainer.className = 'item-details';
+  itemtextContainer.className = 'item-text';
+
+  checkboxContainer.appendChild(checkbox);
+  checkboxContainer.appendChild(checkboxLabelText);
+  groceryContainer.appendChild(itemtextContainer);
+  groceryContainer.appendChild(itemDetailsContainer);
+  itemtextContainer.appendChild(itemtext);
+  itemDetailsContainer.appendChild(quantityText);
+  itemDetailsContainer.appendChild(unitLabel);
+  btnsContainer.appendChild(updateButton);
+  btnsContainer.appendChild(deleteButton);
+
+  const row = {
+    element: listItem,
+    update(item) {
+      this.item = item;
+      this.removed = false;
+      listItem.dataset.inCart = item.in_cart;
+      checkbox.checked = item.in_cart;
+      itemtext.nodeValue = item.name;
+      quantityText.nodeValue = `${item.quantity} - `;
+      unitLabel.dataset.i18n = `unit.${item.unit}`;
+      unitLabel.textContent = i18n.t(unitLabel.dataset.i18n);
+    },
+    showItem() {
+      // The same nodes can receive fresh data while detached during an edit.
+      listItem.replaceChildren(checkboxContainer, groceryContainer, btnsContainer);
+    },
+  };
+  row.showItem();
+
+  checkbox.addEventListener('change', function () {
+    setInCart(id, checkbox.checked);
+  });
+  updateButton.addEventListener('click', function () {
+    startEdit(row);
+  });
+  deleteButton.addEventListener('click', function () {
+    deleteItem(id);
+  });
+  return row;
+}
+
+let pollInterval;
+let pollRequest;
+
+async function pollItems() {
+  if (pollRequest || document.visibilityState !== 'visible') return;
+  const request = new AbortController();
+  pollRequest = request;
+  try {
+    await renderGroceryList({ pollSignal: request.signal });
+  } finally {
+    if (pollRequest === request) pollRequest = undefined;
+  }
+}
+
+function startListPolling() {
+  if (pollInterval === undefined && document.visibilityState === 'visible') {
+    pollInterval = setInterval(pollItems, 5000);
+  }
+}
+
+function stopListPolling() {
+  clearInterval(pollInterval);
+  pollInterval = undefined;
+  pollRequest?.abort();
+  pollRequest = undefined;
+}
+
+document.addEventListener('visibilitychange', function () {
+  if (document.visibilityState !== 'visible') {
+    stopListPolling();
+  } else if (!listSection.hidden) {
+    startListPolling();
+    pollItems();
+  }
+});
 
 async function openList() {
   retryListButton.hidden = true;
@@ -471,6 +598,7 @@ async function openList() {
     clearMessage();
     listForm.hidden = false;
     listSection.hidden = false;
+    startListPolling();
   } else if (notFoundSection.hidden) {
     showListRetry();
   }
