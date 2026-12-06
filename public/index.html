@@ -56,7 +56,10 @@
       </form>
       <p id="message" data-testid="message" aria-live="polite" data-i18n="list.opening">Opening Shopping List…</p>
       <section id="list-items" hidden>
-        <h2 data-i18n="list.heading">My List</h2>
+        <div class="list-heading">
+          <h2 data-i18n="list.heading">My List</h2>
+          <button type="button" class="share-button" id="share-list" data-i18n="button.share">Share</button>
+        </div>
         <div id="addedItems">
           <ul id="result"></ul>
           <div id="clear-controls">

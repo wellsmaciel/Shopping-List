@@ -221,6 +221,7 @@ select:focus-visible {
 
 .update-button,
 .submit,
+.share-button,
 .delete-list-button,
 .cancel-button,
 .delete-button {
@@ -236,6 +237,7 @@ select:focus-visible {
 }
 .update-button,
 .submit,
+.share-button,
 .delete-list-button {
   background-color: var(--primary-button-bg-color);
   color: var(--primary-button-text-color);
@@ -251,6 +253,7 @@ select:focus-visible {
 }
 .update-button:hover,
 .submit:hover,
+.share-button:hover,
 .delete-list-button:hover,
 .delete-button:hover {
   filter: brightness(0.92);
@@ -282,6 +285,19 @@ select:focus-visible {
 }
 
 /* List */
+
+.list-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  margin-bottom: 0.75rem;
+}
+
+.list-heading h2 {
+  margin: 0;
+}
 
 #result {
   margin: 0;

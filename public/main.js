@@ -53,6 +53,22 @@ function clearMessage() {
   messageRegion.textContent = '';
 }
 
+document.getElementById('share-list').addEventListener('click', async function () {
+  const url = new URL(window.location.pathname, window.location.origin).href;
+  const useShareSheet = typeof navigator.share === 'function';
+
+  try {
+    if (useShareSheet) {
+      await navigator.share({ title: i18n.t('page.title'), url });
+    } else {
+      await navigator.clipboard.writeText(url);
+      showMessage('success.linkCopied');
+    }
+  } catch (error) {
+    if (!useShareSheet || error.name !== 'AbortError') showMessage('error.share');
+  }
+});
+
 // Calls the API. Resolves with the parsed JSON body (null for 204).
 // Rejects with an Error whose messageKey names the language-file entry to show.
 async function api(url, options) {
