@@ -21,12 +21,11 @@
   showTheme();
 }
 
-// Footer version: v + major.minor from the API
+// Footer version: v + the full version from the API
 async function showVersion() {
   try {
     const { version } = await api('/api/version');
-    const [major, minor] = version.split('.');
-    document.getElementById('app-version').textContent = `v${major}.${minor}`;
+    document.getElementById('app-version').textContent = `v${version}`;
   } catch (error) {
     // The footer simply omits the version.
   }
@@ -52,6 +51,60 @@ const emptyGuide = document.getElementById('empty-how-to');
   const dialog = document.getElementById('how-to-dialog');
   emptyGuide.append(steps.cloneNode(true));
   dialog.insertBefore(steps.cloneNode(true), dialog.querySelector('form'));
+
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const isIos = /iPhone|iPad|iPod/.test(navigator.userAgent)
+    || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
+  const installButtons = document.querySelectorAll('.install-button');
+  const iosInstructions = document.querySelectorAll('.install-ios');
+  let installPrompt;
+  let promptInProgress = false;
+
+  for (const step of document.querySelectorAll('.install-step')) {
+    step.hidden = isStandalone;
+  }
+
+  function renderInstallStep() {
+    for (const button of installButtons) {
+      button.hidden = !installPrompt;
+      button.disabled = promptInProgress;
+    }
+    for (const instructions of iosInstructions) {
+      instructions.hidden = !isIos || Boolean(installPrompt);
+    }
+  }
+  renderInstallStep();
+
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    installPrompt = event;
+    renderInstallStep();
+  });
+
+  window.addEventListener('appinstalled', () => {
+    installPrompt = undefined;
+    renderInstallStep();
+  });
+
+  for (const button of installButtons) {
+    button.addEventListener('click', async () => {
+      const prompt = installPrompt;
+      if (!prompt || promptInProgress) return;
+      promptInProgress = true;
+      renderInstallStep();
+
+      try {
+        await prompt.prompt();
+        await prompt.userChoice;
+      } catch (error) {
+        console.error('Error:', error);
+      } finally {
+        if (installPrompt === prompt) installPrompt = undefined;
+        promptInProgress = false;
+        renderInstallStep();
+      }
+    });
+  }
 
   helpButton.addEventListener('click', () => dialog.showModal());
   dialog.addEventListener('close', () => helpButton.focus());
