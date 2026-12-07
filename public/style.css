@@ -236,6 +236,7 @@ select:focus-visible {
 .update-button,
 .submit,
 .share-button,
+.install-button,
 .delete-list-button,
 .undo-button,
 .cancel-button,
@@ -253,6 +254,7 @@ select:focus-visible {
 .update-button,
 .submit,
 .share-button,
+.install-button,
 .delete-list-button,
 .undo-button {
   background-color: var(--primary-button-bg-color);
@@ -270,6 +272,7 @@ select:focus-visible {
 .update-button:hover,
 .submit:hover,
 .share-button:hover,
+.install-button:hover,
 .delete-list-button:hover,
 .delete-button:hover {
   filter: brightness(0.92);
@@ -343,6 +346,9 @@ select:focus-visible {
 }
 .how-to-steps li::marker {
   font-weight: 700;
+}
+.install-button {
+  margin-block-start: 0.5rem;
 }
 #how-to-dialog {
   width: min(30rem, calc(100% - 2rem));

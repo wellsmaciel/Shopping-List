@@ -2,14 +2,14 @@ const { test, expect } = require('./fixtures');
 
 const guideHeading = 'How to use this list';
 
-test('shows three steps on a new list and after Clear List', async ({ page, shoppingList }) => {
+test('shows four steps on a new list and after Clear List', async ({ page, shoppingList }) => {
   await page.goto(shoppingList.url);
   const heading = page.getByRole('heading', { name: guideHeading });
   await expect(heading).toBeVisible();
   const steps = page.getByRole('region', { name: guideHeading }).getByRole('listitem');
-  await expect(steps).toHaveCount(3);
-  await expect(steps.last()).toContainText('The link is the list.');
-  await expect(steps.last()).toContainText('If you lose the link, you lose the list.');
+  await expect(steps).toHaveCount(4);
+  const shareStep = steps.filter({ hasText: 'The link is the list.' });
+  await expect(shareStep).toContainText('If you lose the link, you lose the list.');
 
   await page.getByLabel('Item:').fill('Milk');
   await page.getByLabel('Quantity:').fill('2');
@@ -63,7 +63,7 @@ test('opens the same guide in a dialog and returns focus after every dismissal',
   const help = page.getByRole('button', { name: 'Open help' });
   const dialog = page.getByRole('dialog', { name: guideHeading });
   const steps = page.getByRole('region', { name: guideHeading }).getByRole('listitem');
-  await expect(steps).toHaveCount(3);
+  await expect(steps).toHaveCount(4);
   const inlineSteps = await steps.allTextContents();
 
   await help.focus();
