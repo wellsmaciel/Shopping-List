@@ -53,6 +53,11 @@ test.describe('footer', () => {
     await expect(footer).toContainText('Wells Maciel');
     await expect(footer).toContainText(`v${version}`);
 
+    const projects = footer.getByRole('link', { name: en['footer.projects'] });
+    await expect(projects).toHaveAttribute('href', 'https://wellsmaciel.github.io/myportfolio-website/#projects');
+    await expect(projects).toHaveAttribute('target', '_blank');
+    await expect(projects).toHaveAttribute('rel', /noreferrer/);
+
     const linkedin = footer.getByRole('link', { name: 'LinkedIn' });
     await expect(linkedin).toHaveAttribute('href', 'https://www.linkedin.com/in/wells-velasquez-maciel/');
     await expect(linkedin).toHaveAttribute('target', '_blank');
@@ -75,6 +80,7 @@ test.describe('footer', () => {
     await expect(footer).toContainText(ga['footer.createdBy']);
     await expect(footer).toContainText('Wells Maciel');
     await expect(footer).toContainText(`v${version}`);
+    await expect(footer.getByRole('link', { name: ga['footer.projects'] })).toBeVisible();
     await expect(footer.getByRole('link', { name: 'LinkedIn' })).toBeVisible();
     await expect(footer.getByRole('link', { name: 'GitHub' })).toBeVisible();
   });
